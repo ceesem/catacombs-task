@@ -25,7 +25,10 @@ truth per dataset:
   - config/<profile>/task.env   the values (datastack, server, params, …),
                                 loaded into the environment by the poe task.
   - config/<profile>/build.py   the only per-dataset *code*: a
-                                ``get_root_ids(client) -> list[int]`` function.
+                                ``get_candidates(client) -> DataFrame`` function
+                                (every soma considered, with the reason for each
+                                root left out), or the older
+                                ``get_root_ids(client) -> list[int]``.
 
 The feather is written to the path ``task_feather_path(profile)`` derives from
 the profile name (``config/<profile>/tasks/<profile>.feather`` by default) — the
@@ -44,7 +47,8 @@ from pathlib import Path
 import pandas as pd
 from caveclient import CAVEclient
 
-from catacombs_task.paths import task_feather_path
+from catacombs_task.paths import candidates_path, task_feather_path
+from catacombs_task.selection import selected_root_ids
 
 CONFIG_ROOT = Path(__file__).parent / "config"
 
@@ -96,8 +100,11 @@ def load_recipe(profile: str):
     spec = importlib.util.spec_from_file_location(f"catacombs_recipe_{profile}", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
-    if not hasattr(module, "get_root_ids"):
-        raise AttributeError(f"{path} must define get_root_ids(client) -> list[int]")
+    if not hasattr(module, "get_root_ids") and not hasattr(module, "get_candidates"):
+        raise AttributeError(
+            f"{path} must define get_candidates(client) -> DataFrame "
+            "or get_root_ids(client) -> list[int]"
+        )
     return module
 
 
@@ -122,7 +129,15 @@ def main() -> None:
 
     recipe = load_recipe(profile)
     client = CAVEclient(datastack, server_address=server)
-    root_ids = recipe.get_root_ids(client)
+    # A recipe with get_candidates reports every soma it considered and why each
+    # excluded root was left out (see catacombs_task/selection.py); that frame is
+    # kept beside the feather. A recipe with only get_root_ids leaves no such record.
+    candidates = None
+    if hasattr(recipe, "get_candidates"):
+        candidates = recipe.get_candidates(client)
+        root_ids = selected_root_ids(candidates)
+    else:
+        root_ids = recipe.get_root_ids(client)
 
     # Capture the materialization version the recipe pinned (recipes set
     # ``client.version`` in get_root_ids — see config/<profile>/build.py). Stamping
@@ -148,6 +163,12 @@ def main() -> None:
 
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     task_df.to_feather(out)
+    if candidates is not None:
+        candidates.reset_index(drop=True).to_feather(candidates_path(profile))
+        left_out = candidates["excluded"].dropna().value_counts()
+        print(f"Considered {len(candidates)} somas; left out {int(left_out.sum())}:")
+        for reason, n in left_out.items():
+            print(f"    {n:>6}  {reason}")
     # One row per cell (root_id). insert_tasks later groups these into queued
     # tasks of TASK_BATCH_SIZE cells each — so the queue holds far fewer tasks
     # than there are rows here.

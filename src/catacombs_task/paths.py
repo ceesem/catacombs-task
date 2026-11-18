@@ -23,3 +23,9 @@ def task_feather_path(profile: str) -> str:
             raise ValueError("TASK_PARAMETER_FILENAME must end in .feather")
         return override
     return os.path.join("config", profile, "tasks", f"{profile}.feather")
+
+
+def candidates_path(profile: str) -> str:
+    """Path to a profile's candidates feather: every soma the recipe considered, with the
+    reason for each one it left out. Sits beside the task feather."""
+    return task_feather_path(profile).removesuffix(".feather") + ".candidates.feather"
