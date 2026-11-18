@@ -147,6 +147,24 @@ def main() -> None:
     blocked_ids = (blocked_ids & all_ids) - osy_ids - data_perm
     not_attempted = total - len(success | data_perm | blocked_ids)
 
+    # Attribute each still-outstanding blocked cell to exactly ONE reason, so the
+    # per-reason breakdown is a partition (sums to len(blocked_ids), no cell
+    # double-listed). ``server_error`` is the most-transient "it happened once"
+    # signal and its marker is never cleared, so a cell that has since progressed
+    # to a more-specific block (e.g. .blocked.skeleton_not_exist, written only
+    # after a successful load) is counted there instead — its server error has
+    # effectively cleared. server_error is therefore assigned last, after every
+    # other reason has claimed its cells.
+    order = sorted(r for r in blocked_ids_by_reason if r != "server_error")
+    if "server_error" in blocked_ids_by_reason:
+        order.append("server_error")
+    blocked_live: dict[str, set[int]] = {}
+    claimed: set[int] = set()
+    for reason in order:
+        ids = (blocked_ids_by_reason[reason] & blocked_ids) - claimed
+        blocked_live[reason] = ids
+        claimed |= ids
+
     processed = len(success) + len(data_perm)
     outstanding = total - processed
     pct = (100.0 * processed / total) if total else 0.0
@@ -172,10 +190,9 @@ def main() -> None:
         f"          error sidecar : {len(errjson_data_ids)}   (data-caused *_error.json)"
     )
     print(f"  outstanding      : {outstanding}")
-    for reason in sorted(blocked_ids_by_reason):
-        n = len((blocked_ids_by_reason[reason] & all_ids) - osy_ids - data_perm)
+    for reason in sorted(blocked_live):
         hint = BLOCKED_HINTS.get(reason, "retryable")
-        print(f"      .blocked.{reason:<18}: {n}   ({hint})")
+        print(f"      .blocked.{reason:<18}: {len(blocked_live[reason])}   ({hint})")
     print(f"      not attempted: {not_attempted}")
 
     if prev and prev.get("epoch") and now_dt.timestamp() > prev["epoch"]:
