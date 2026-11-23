@@ -16,10 +16,78 @@ derived, per-vertex features. ``upload_cell`` serializes the cell to the native
 ``.osy`` format and writes it to the output location via CloudFiles.
 """
 
+import warnings
 from typing import Optional
 
+import caveclient.l2cache as _l2cache
+import numpy as np
 import ossify
 from ossify.compartments import ProbaVertexModel, StructuredLabeler, TransitionSchema
+
+
+def _nan_filled(flatten, shape):
+    """Wrap a caveclient L2 flatten helper so missing entries become NaN.
+
+    caveclient's ``_flatten_rep_coord`` / ``_flatten_pca`` / ``_flatten_pca_val`` /
+    ``_flatten_chunk_intersect_count`` substitute ``np.empty(...)`` (i.e.
+    *uninitialized memory*) for L2 ids absent from the L2 cache. Those garbage
+    values can exceed float32 range, so ossify's float64->float32 downcast on save
+    turns them into ``inf`` (the "overflow encountered in cast" warning). The
+    helpers are looked up as module globals at call time, so replacing them here
+    fixes ``get_l2data_table`` for every caller, including ossify's batch loader.
+    """
+
+    def wrapped(x):
+        if isinstance(x, float):
+            x = np.full(shape, np.nan)
+        return flatten(x)
+
+    return wrapped
+
+
+_l2cache._flatten_rep_coord = _nan_filled(_l2cache._flatten_rep_coord, (3,))
+_l2cache._flatten_pca = _nan_filled(_l2cache._flatten_pca, (3, 3))
+_l2cache._flatten_pca_val = _nan_filled(_l2cache._flatten_pca_val, (3,))
+_l2cache._flatten_chunk_intersect_count = _nan_filled(
+    _l2cache._flatten_chunk_intersect_count, (2, 3)
+)
+
+# Max L2 ids per L2-cache request. ossify's batch loader asks for the union of
+# every cell's L2 ids in one POST (tens of thousands for a 5-cell batch), which
+# the server can drop outright ("Remote end closed connection without
+# response"). Splitting it keeps each request short and its response small.
+L2_CHUNK_SIZE = 10_000
+
+_unchunked_get_l2data = _l2cache.L2CacheClient.get_l2data
+
+
+def _chunked_get_l2data(self, l2_ids, attributes=None):
+    """``L2CacheClient.get_l2data``, issued in chunks of ``L2_CHUNK_SIZE`` ids.
+
+    Patched on the class, so ``get_l2data_table`` (and therefore ossify's pooled
+    loader) uses it too. Results are merged into one dict, as the original returns.
+    """
+    l2_ids = [int(i) for i in l2_ids]
+    if len(l2_ids) <= L2_CHUNK_SIZE:
+        return _unchunked_get_l2data(self, l2_ids, attributes=attributes)
+    merged = {}
+    for start in range(0, len(l2_ids), L2_CHUNK_SIZE):
+        chunk = l2_ids[start : start + L2_CHUNK_SIZE]
+        merged.update(_unchunked_get_l2data(self, chunk, attributes=attributes))
+    return merged
+
+
+_l2cache.L2CacheClient.get_l2data = _chunked_get_l2data
+
+# pandas 2.x's ``to_feather`` (used by ossify's ``save_cell``) calls
+# ``pyarrow.feather.write_feather``, deprecated in pyarrow 24 — one FutureWarning
+# per saved frame. The function still works; pandas 3.1 silences this same
+# message internally. Drop this filter once the project moves to pandas >= 3.1.
+warnings.filterwarnings(
+    "ignore",
+    message=r"pyarrow\.feather\.write_feather is deprecated",
+    category=FutureWarning,
+)
 
 # Reference tables merged into the synapse annotations. The original meshwork
 # pipeline attached these to the post side only via a ``{"post": ...}`` dict;

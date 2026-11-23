@@ -84,8 +84,18 @@ PROCESSING_ERROR_EXTENSION = f"{ERR_PREFIX}.processing"
 #    dropped connection) hit while loading or processing the cell — retryable,
 #    not a property of the neuron ("{root_id}.blocked.server_error"). The rich
 #    {filename}_{stage}_error.json sidecar keeps the traceback for diagnosis.
+#  - l2cache_incomplete: some of the cell's L2 ids have no L2-cache entry yet
+#    (the cache lags new edits), so its graph would carry NaN positions and
+#    properties ("{root_id}.blocked.l2cache_incomplete"). Not uploaded; retried
+#    on a later run once the cache catches up. Note a missing *PCA* alone is not
+#    this — the cache never computes PCA for small L2 nodes (< ~1e7 nm^3).
 SKELETON_NOT_EXIST_EXTENSION = f"{BLOCKED_PREFIX}.skeleton_not_exist"
 SERVER_ERROR_EXTENSION = f"{BLOCKED_PREFIX}.server_error"
+L2CACHE_INCOMPLETE_EXTENSION = f"{BLOCKED_PREFIX}.l2cache_incomplete"
+
+# L2-graph columns that every cached L2 id has; NaN here means the id is absent
+# from the L2 cache (see the NaN-filling patch in ``processing.py``).
+L2_POSITION_COLUMNS = ["rep_coord_nm_x", "rep_coord_nm_y", "rep_coord_nm_z"]
 
 # Exception type names (``type(exc).__name__``) that are transient/server- or
 # config-caused rather than a property of the neuron's data. ``_record_error``
@@ -353,6 +363,19 @@ def _run_task(
             # and skip it; the marker keeps reruns from re-fetching it.
             if len(cell.s.vertex_df) <= 1:
                 cf.put(f"{rid}.{SINGLET_EXTENSION}", b"")
+                continue
+            # L2 ids not yet in the L2 cache come back with NaN positions. Don't
+            # upload a partial cell; mark it retryable so a later run picks it up.
+            n_uncached = int(
+                cell.graph.nodes[L2_POSITION_COLUMNS].isna().any(axis=1).sum()
+            )
+            if n_uncached:
+                cf.put(f"{rid}.{L2CACHE_INCOMPLETE_EXTENSION}", b"")
+                print(
+                    f"[{rid}] {n_uncached}/{len(cell.graph.nodes)} L2 ids not in "
+                    "the L2 cache yet; marked .blocked.l2cache_incomplete for retry.",
+                    file=sys.stderr,
+                )
                 continue
             cell = extract_features(cell)
             if compartment_model:
