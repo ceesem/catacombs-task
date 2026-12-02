@@ -181,7 +181,7 @@ requires-dist = [
     { name = "cloud-files", specifier = ">=4.30.1" },
     { name = "cloud-volume", specifier = ">=12.13.3" },
     { name = "numpy", specifier = ">=2.0.2" },
-    { name = "ossify", specifier = ">=0.3.2" },
+    { name = "ossify", specifier = ">=0.4.0" },
     { name = "pandas", specifier = ">=2.2.3" },
     { name = "scikit-learn", specifier = ">=1.9.0" },
     { name = "task-queue", specifier = ">=2.14.0" },
@@ -1972,7 +1972,7 @@ wheels = [
 
 [[package]]
 name = "ossify"
-version = "0.3.2"
+version = "0.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "caveclient" },
@@ -1986,9 +1986,9 @@ dependencies = [
     { name = "scipy", version = "1.18.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "trimesh" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/47/c9/5863f2d75ac5052398a2108ae993cb54b8de8f59635c589ca896b05d25b6/ossify-0.3.2.tar.gz", hash = "sha256:12448158ae6be39257e0b13d76502c3f05f1e4d935161364dacbaa531cd9a374", size = 609677, upload-time = "2026-11-23T23:06:29.077Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/95/e9/0ca38de67515e6ae135a8bf48dfad069f0819d8347fa464f0b0ea07f9a1b/ossify-0.4.0.tar.gz", hash = "sha256:1ed4a5a8b91567aa64c4fb57aacbe58987831a447e719719f9e5d51e15d1d992", size = 10144848, upload-time = "2026-12-02T22:54:50.872Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/01/06/c30ca84f3827735c87df72e52c16c64f314fc41064e26c0e8bb9a1b31646/ossify-0.3.2-py3-none-any.whl", hash = "sha256:3da6447a432c405e147329fb30e3e54a0eb5c1e363c2d68d22d34a20c94be9d0", size = 628356, upload-time = "2026-11-23T23:06:26.612Z" },
+    { url = "https://files.pythonhosted.org/packages/1c/49/724f581b6ff93693e63182ca870242e7a81084031024fb74334d7e23045e/ossify-0.4.0-py3-none-any.whl", hash = "sha256:8c4506c90a1772e0ff9d5b6cf08be1c05e5473c6b75d363513289517ae026a74", size = 8361860, upload-time = "2026-12-02T22:54:48.793Z" },
 ]
 
 [[package]]

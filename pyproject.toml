@@ -15,7 +15,7 @@ dependencies = [
     "task-queue>=2.14.0",
     "pandas>=2.2.3",
     "caveclient>=8.2.1",
-    "ossify>=0.3.2",
+    "ossify>=0.4.0",
     "numpy>=2.0.2",
     "cloud-volume>=12.13.3",
     "xgboost>=3.2.0",
@@ -102,6 +102,15 @@ help = "Check the status of a taskqueue (filequeue only)"
 cmd = "uv run --env-file config/common.env --env-file config/${env}/task.env --frozen check_progress.py ${env}"
 help = "Report processed (done) vs outstanding tasks for a profile (e.g. -e v1dd)"
     [[tool.poe.tasks.check_progress.args]]
+    name = "env"
+    required = true
+    help = "Config profile under config/ (e.g. v1dd, microns)"
+    options = ['-e', '--env']
+
+[tool.poe.tasks.sideload]
+cmd = "uv run --env-file config/common.env --env-file config/${env}/task.env --frozen sideload.py ${env}"
+help = "Build cells locally (no skeleton service) and upload them: poe sideload -e <profile> -- <root_id> ... [--dry-run]"
+    [[tool.poe.tasks.sideload.args]]
     name = "env"
     required = true
     help = "Config profile under config/ (e.g. v1dd, microns)"
