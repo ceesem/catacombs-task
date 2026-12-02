@@ -19,10 +19,8 @@ def get_root_ids(client) -> list[int]:
         somas = client.materialize.tables.neurons_soma_model().query()
         return somas["pt_root_id"].unique().tolist()
 
-    If your dataset pins a materialization version, set it here (it is part of
-    how you select ids)::
-
-        client.version = 1822
+    The client is already pinned to the profile's ``MATERIALIZATION_VERSION``
+    (task.env); do not set ``client.version`` here.
 
     Kicking off precompute for these ids first is recommended so the skeleton
     service has them ready before workers run::

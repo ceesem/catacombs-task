@@ -9,7 +9,7 @@ becomes a keyword argument to ``_run_task`` in ``src/catacombs_task/task.py``:
     server_address          (str)       required   CAVE global server    (SERVER_ADDRESS)
     restore_properties      (bool)      optional   full L2-cache props   (RESTORE_PROPERTIES)
     skeleton_version        (int)       optional   skeleton-service ver  (SKELETON_VERSION)
-    materialization_version (int)       optional   pinned CAVE mat. ver  (client.version set in build.py)
+    materialization_version (int)       optional   pinned CAVE mat. ver  (MATERIALIZATION_VERSION)
     reference_tables        (list[str]) optional   synapse ref tables    (REFERENCE_TABLES_MAP keys)
     reference_suffixes      (dict)      optional   ref-table col suffixes (REFERENCE_TABLES_MAP)
     compartment_model       (str)       optional   axon/dendrite model   (COMPARTMENT_MODEL)
@@ -127,8 +127,15 @@ def main() -> None:
     reference_tables_map = _env_dict("REFERENCE_TABLES_MAP")
     compartment_model = os.environ.get("COMPARTMENT_MODEL", "").strip()
 
+    # MATERIALIZATION_VERSION pins the snapshot the ids are selected at. It is set on
+    # the client before the recipe runs, so build.py holds no version of its own and
+    # a new materialization is a task.env change alone.
+    mat_env = os.environ.get("MATERIALIZATION_VERSION", "").strip()
+
     recipe = load_recipe(profile)
     client = CAVEclient(datastack, server_address=server)
+    if mat_env:
+        client.version = int(mat_env)
     # A recipe with get_candidates reports every soma it considered and why each
     # excluded root was left out (see catacombs_task/selection.py); that frame is
     # kept beside the feather. A recipe with only get_root_ids leaves no such record.
@@ -139,12 +146,25 @@ def main() -> None:
     else:
         root_ids = recipe.get_root_ids(client)
 
-    # Capture the materialization version the recipe pinned (recipes set
-    # ``client.version`` in get_root_ids — see config/<profile>/build.py). Stamping
-    # it into the feather locks the query timestamp for the whole run: the ids were
-    # enumerated at this snapshot, and every batch a worker later loads shares the
-    # same timestamp. None (recipe left it unpinned) falls back to latest.
+    # Stamping the version into the feather locks the query timestamp for the whole
+    # run: the ids were enumerated at this snapshot, and every batch a worker later
+    # loads shares the same timestamp. None (nothing pinned) falls back to latest.
     materialization_version = client.version
+    if mat_env and materialization_version != int(mat_env):
+        raise ValueError(
+            f"config/{profile}/build.py changed client.version to {materialization_version}, "
+            f"but task.env pins MATERIALIZATION_VERSION={mat_env}. Remove the version from "
+            "build.py; task.env is the one place it is set."
+        )
+    if not mat_env:
+        print(
+            "Warning: MATERIALIZATION_VERSION is not set in task.env; "
+            + (
+                f"using version {materialization_version}, which build.py set."
+                if materialization_version is not None
+                else "the run is not pinned to a materialization."
+            )
+        )
 
     task_df = pd.DataFrame({"root_id": pd.array(root_ids, dtype="int64")})
     task_df["datastack_name"] = datastack

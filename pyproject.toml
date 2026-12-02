@@ -173,6 +173,79 @@ help = "Run a worker in the Docker image for a config profile (e.g. -e v1dd)"
     help = "Config profile under config/ (e.g. v1dd, microns)"
     options = ['-e', '--env']
 
+# Start N detached Docker workers for a profile: the same container as
+# launch_worker_docker, without a terminal for each. Containers are labelled with
+# the profile so stop_workers / worker_logs find them. --restart on-failure brings
+# a worker back after a crash: an OOM kill (exit 137) when the Docker VM runs out
+# of memory, or an SQS "Signature expired" error (exit 1) after the VM clock falls
+# behind while the Mac sleeps. A stopped worker (docker stop, exit 0) stays down.
+# Each worker sits near 800 MiB, so keep N x 0.8 GiB well under Docker's memory.
+[tool.poe.tasks.launch_workers]
+shell = '''
+set -a
+. config/common.env
+. config/${env}/task.env
+set +a
+for i in $(seq 1 ${n}); do
+    docker run -d --restart on-failure \
+        --platform linux/amd64 \
+        --label catacombs.profile=${env} \
+        --name catacombs-${env}-$(date +%s)-${i} \
+        --env-file config/common.env \
+        --env-file config/${env}/task.env \
+        -v "$HOME/.cloudvolume/secrets:/root/.cloudvolume/secrets" \
+        -v "$HOME/.config/gcloud:/root/.config/gcloud:ro" \
+        "$TASK_DOCKER_IMAGE" > /dev/null
+done
+echo "Started ${n} worker(s) for ${env}:"
+docker ps --filter label=catacombs.profile=${env} --format '  {{.Names}}  {{.Status}}'
+'''
+help = "Start N detached Docker workers for a profile (-n, default 8)"
+    [[tool.poe.tasks.launch_workers.args]]
+    name = "env"
+    required = true
+    help = "Config profile under config/ (e.g. v1dd, microns)"
+    options = ['-e', '--env']
+    [[tool.poe.tasks.launch_workers.args]]
+    name = "n"
+    default = "8"
+    help = "Number of workers to start"
+    options = ['-n']
+
+[tool.poe.tasks.stop_workers]
+shell = '''
+ids=$(docker ps -q --filter label=catacombs.profile=${env})
+if [ -z "$ids" ]; then echo "No workers running for ${env}."; exit 0; fi
+docker stop $ids > /dev/null
+docker rm $ids > /dev/null
+echo "Stopped $(echo "$ids" | wc -l | tr -d ' ') worker(s) for ${env}."
+'''
+help = "Stop the Docker workers launch_workers started for a profile"
+    [[tool.poe.tasks.stop_workers.args]]
+    name = "env"
+    required = true
+    help = "Config profile under config/ (e.g. v1dd, microns)"
+    options = ['-e', '--env']
+
+[tool.poe.tasks.worker_logs]
+shell = '''
+for c in $(docker ps -q --filter label=catacombs.profile=${env}); do
+    echo "── $(docker inspect -f '{{.Name}}  restarts={{.RestartCount}}' $c | tr -d /) ──"
+    docker logs --tail ${tail} $c 2>&1
+done
+'''
+help = "Show the last lines of each running worker's log for a profile (--tail, default 5)"
+    [[tool.poe.tasks.worker_logs.args]]
+    name = "env"
+    required = true
+    help = "Config profile under config/ (e.g. v1dd, microns)"
+    options = ['-e', '--env']
+    [[tool.poe.tasks.worker_logs.args]]
+    name = "tail"
+    default = "5"
+    help = "Lines of log to show per worker"
+    options = ['--tail']
+
 [tool.poe.tasks.reset_queue]
 cmd = "uv run --env-file config/common.env --env-file config/${env}/task.env --frozen sh reset_filequeue.sh"
 help = "Reset a taskqueue (local filequeue only)"

@@ -19,7 +19,8 @@ Configuration comes from the same layered env as the other tasks
 and skeleton version are read straight from the feather so they can never
 disagree with what ``build_tasks.py`` wrote. If ``CF_CLOUDPATH`` is set, cells
 already assembled there are skipped (via ``filter_tasks``), so a re-run only
-generates what is still outstanding.
+generates what is still outstanding. Of what is left, root_ids the skeleton
+service already has (``skeletons_exist``) are not submitted again.
 
 If workers ran before generation caught up, they leave a retryable
 ``{root_id}.blocked.skeleton_not_exist`` marker in ``CF_CLOUDPATH`` for every cell
@@ -45,6 +46,21 @@ from catacombs_task.task import filter_tasks, skeleton_not_exist_ids
 # call (caveclient.skeletonservice.MAX_BULK_ASYNCHRONOUS_SKELETONS); larger runs
 # are submitted in successive chunks.
 BULK_ASYNC_LIMIT = 10_000
+# skeletons_exist answers at most this many root_ids per call
+# (caveclient.skeletonservice.MAX_SKELETONS_EXISTS_QUERY_SIZE).
+EXISTS_QUERY_LIMIT = 1_000
+
+
+def missing_skeleton_ids(client, root_ids, skeleton_version) -> list[int]:
+    """The root_ids the skeleton service has no skeleton for yet."""
+    missing = []
+    for i in range(0, len(root_ids), EXISTS_QUERY_LIMIT):
+        chunk = [int(r) for r in root_ids[i : i + EXISTS_QUERY_LIMIT]]
+        exists = client.skeleton.skeletons_exist(
+            root_ids=chunk, skeleton_version=skeleton_version
+        )
+        missing.extend(r for r in chunk if not exists.get(r, False))
+    return missing
 
 
 def main() -> None:
@@ -105,7 +121,15 @@ def main() -> None:
         if "materialization_version" in task_df.columns
         else None
     )
-    root_ids = task_df["root_id"].tolist()
+    client = CAVEclient(
+        datastack, server_address=server, version=materialization_version
+    )
+
+    # Ask the skeleton service which of these it already has: the output dir only
+    # says what has been assembled, not what has been generated.
+    candidate_ids = task_df["root_id"].tolist()
+    root_ids = missing_skeleton_ids(client, candidate_ids, skeleton_version)
+    n_already_exist = len(candidate_ids) - len(root_ids)
     n_chunks = -(-len(root_ids) // BULK_ASYNC_LIMIT)  # ceil division
 
     print("── generate_skeletons ────────────────────────────────")
@@ -117,15 +141,21 @@ def main() -> None:
         print("  source         : .blocked.skeleton_not_exist markers (--from-markers)")
         print(
             f"  root_ids       : {len(root_ids)} to generate "
-            f"({original_number - len(root_ids)} not flagged, skipped)"
+            f"({original_number - len(candidate_ids)} not flagged, skipped)"
         )
     else:
         print(
             f"  root_ids       : {len(root_ids)} to generate "
-            f"({original_number - len(root_ids)} already assembled, skipped)"
+            f"({original_number - len(candidate_ids)} already assembled, skipped)"
         )
+    print(f"  already exist  : {n_already_exist} (skeleton service has them, skipped)")
     print(f"  async requests : {n_chunks} chunk(s) of ≤{BULK_ASYNC_LIMIT}")
     print("───────────────────────────────────────────────────────")
+
+    if not root_ids:
+        print("The skeleton service already has every one of them; nothing to submit.")
+        print(f"Next:  poe insert_tasks -e {profile}")
+        return
 
     # Confirm before kicking off backend generation — this can enqueue a large,
     # long-running server-side job. --no-ask bypasses for scripted runs; a
@@ -140,10 +170,6 @@ def main() -> None:
         if input("Submit generation? [y/N] ").strip().lower() not in ("y", "yes"):
             print("Aborted; nothing submitted.")
             return
-
-    client = CAVEclient(
-        datastack, server_address=server, version=materialization_version
-    )
 
     total_estimate = 0.0
     for i in range(0, len(root_ids), BULK_ASYNC_LIMIT):

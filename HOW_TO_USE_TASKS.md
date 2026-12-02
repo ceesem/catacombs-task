@@ -70,20 +70,19 @@ Each keyword of `_run_task` (`root_id`, `datastack_name`, `server_address`, `res
 The config that defines how to populate and run the queue lives in a profile's `config/<profile>/task.env` (layered on `config/common.env`), split into two groups:
 
 - **How to run** — `TASKQUEUE_PATH` (the queue) and `TQ_LEASE_SECONDS` (per-task timeout). Decide on a queue by reading the [python-task-queue](https://github.com/seung-lab/python-task-queue) documentation, then set `TASKQUEUE_PATH` to the path that defines it (e.g. an https URL for an SQS queue or an `fq://` path for a filequeue). Workers look at this queue to find tasks, and a task is reclaimed if it takes longer than `TQ_LEASE_SECONDS`.
-- **Which data** — the values `build_tasks.py` stamps onto every row of the task feather: `DATASTACK_NAME`, `SERVER_ADDRESS`, `SKELETON_VERSION`, `RESTORE_PROPERTIES`, and the optional `REFERENCE_TABLES_MAP` (comma-separated `table:suffix` pairs — keys are the reference tables, values their column suffixes) and `COMPARTMENT_MODEL`. Plus `CF_CLOUDPATH` (the output location). The feather's own path is derived from the profile name (see below), so it isn't a value you set. See `config/README.md` for the full table.
+- **Which data** — the values `build_tasks.py` stamps onto every row of the task feather: `DATASTACK_NAME`, `SERVER_ADDRESS`, `MATERIALIZATION_VERSION`, `SKELETON_VERSION`, `RESTORE_PROPERTIES`, and the optional `REFERENCE_TABLES_MAP` (comma-separated `table:suffix` pairs — keys are the reference tables, values their column suffixes) and `COMPARTMENT_MODEL`. Plus `CF_CLOUDPATH` (the output location). The feather's own path is derived from the profile name (see below), so it isn't a value you set. See `config/README.md` for the full table.
 
 To generate the queue you build a pandas dataframe with one row per cell (each column name matches a `_run_task` keyword; `insert_tasks.py` later groups the rows into batches), then save it as a feather. **`build_tasks.py` does this for you** — you never write the boilerplate. Running `poe build_tasks -e <profile>`:
 
 1. loads `config/common.env` + `config/<profile>/task.env` into the environment;
-2. imports the profile's `config/<profile>/build.py` and calls its `get_root_ids(client) -> list[int]` — the *only* per-dataset code you write;
-3. stamps the "which data" values above onto one row per returned `root_id`, plus the materialization version the recipe pinned (`client.version`, captured after selection) so the whole run shares one locked query timestamp;
+2. pins the client to `MATERIALIZATION_VERSION`, then imports the profile's `config/<profile>/build.py` and calls its `get_candidates(client)` (or `get_root_ids(client) -> list[int]`) — the *only* per-dataset code you write. The recipe does not set a version: a new materialization is a `task.env` change alone;
+3. stamps the "which data" values above onto one row per returned `root_id`, plus that materialization version, so the whole run shares one locked query timestamp;
 4. writes the feather to the path derived from the profile name, `config/<profile>/tasks/<profile>.feather`.
 
 So the per-dataset recipe is tiny — for example, `config/microns_v1822/build.py`:
 
 ```python
 def get_root_ids(client) -> list[int]:
-    client.version = 1822  # pin the materialization
     neuron_df = client.materialize.views.single_neurons.get_all()
     return neuron_df.drop_duplicates("pt_root_id").query("pt_root_id != 0")["pt_root_id"].tolist()
 ```

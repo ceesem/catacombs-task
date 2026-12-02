@@ -60,7 +60,7 @@ profile's `task.env` or `cluster.env`.
 | File | Role | Typical contents |
 |------|------|------------------|
 | `common.env` | *How to run* — same for every dataset | `TQ_LEASE_SECONDS`, `TASK_BATCH_SIZE`, `GOOGLE_PROJECT_NAME`, network/zone/machine type, `NUMBER_NODES`, `PODS_PER_NODE`, `TASK_DOCKER_IMAGE`, `TASK_REPLICAS`, memory/CPU requests & limits |
-| `<env>/task.env` | *Which data / servers* | `TASKQUEUE_PATH`, `CF_CLOUDPATH`, `DATASTACK_NAME`, `SERVER_ADDRESS`, `SKELETON_VERSION`, `RESTORE_PROPERTIES`, `REFERENCE_TABLES_MAP`, `COMPARTMENT_MODEL`, `CAVE_GLOBAL_SERVER`, `CAVE_LOCAL_SERVER` (+ optional `TASK_PARAMETER_FILENAME` override) |
+| `<env>/task.env` | *Which data / servers* | `TASKQUEUE_PATH`, `CF_CLOUDPATH`, `DATASTACK_NAME`, `SERVER_ADDRESS`, `MATERIALIZATION_VERSION`, `SKELETON_VERSION`, `RESTORE_PROPERTIES`, `REFERENCE_TABLES_MAP`, `COMPARTMENT_MODEL`, `CAVE_GLOBAL_SERVER`, `CAVE_LOCAL_SERVER` (+ optional `TASK_PARAMETER_FILENAME` override) |
 | `<env>/cluster.env` | *Cluster identity* | `TASK_NAME`, `GOOGLE_CLUSTER_NAME` (+ any per-dataset overrides) |
 | `<env>/build.py` | *How to pick neurons* | a single `get_root_ids(client) -> list[int]` function |
 

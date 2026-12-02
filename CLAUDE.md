@@ -34,6 +34,9 @@ Every task/cluster command takes a **required** `-e/--env <profile>` selector
 | `poe insert_tasks -e <profile>` | Insert tasks into the task queue (batches of `TASK_BATCH_SIZE` cells) |
 | `poe launch_worker -e <profile>` | Launch a local worker process |
 | `poe launch_worker_docker -e <profile>` | Run a worker in the Docker image |
+| `poe launch_workers -e <profile> -n N` | Start N detached Docker workers (default 8), labelled with the profile |
+| `poe stop_workers -e <profile>` | Stop the workers `launch_workers` started |
+| `poe worker_logs -e <profile> --tail K` | Last K log lines (default 5) of each running worker |
 | `poe check_filequeue -e <profile>` | Check filequeue status |
 | `poe cleanup_markers -e <profile>` | Delete stale `.blocked.*` markers for cells that have since resolved (`-- --dry-run` to preview) |
 | `poe inspect_errors -e <profile>` | Summarize the errors piling up under `.blocked.server_error` by exception type (what's building up) |
