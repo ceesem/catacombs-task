@@ -1,11 +1,16 @@
 """Write the run record and drops table for a profile beside its skeletons.
 
-Two files go into ``CF_CLOUDPATH``:
+Two files go into ``CF_CLOUDPATH``, named for the profile because profiles can share an
+output directory (an ``.osy`` is keyed by root id, so later runs reuse earlier ones):
 
-  _build.json      which profile, datastack, materialization and skeleton version the
-                   skeletons were made from, and how many roots were asked for, written
-                   and dropped (by reason)
-  _drops.parquet   one row per task root with no ``.osy``: root_id, cell_id, reason, detail
+  _build.<profile>.json      which profile, datastack, materialization and skeleton version
+                             the skeletons were made from, and how many roots were asked
+                             for, written and dropped (by reason)
+  _drops.<profile>.parquet   one row per task root with no ``.osy``: root_id, cell_id,
+                             reason, detail
+
+The hub's ``poe check`` reads ``_build.<skeleton_config>.json`` for each dataset, so every
+pipeline sharing the directory checks against its own run.
 
 ``reason`` is read from the markers the workers left (``err: singlet``,
 ``blocked: server_error``, ``processing error`` for an ``*_error.json`` sidecar, joined
@@ -32,7 +37,15 @@ from cloudfiles import CloudFiles
 from catacombs_task.paths import candidates_path, task_feather_path
 from catacombs_task.task import OSSIFY_EXTENSION, marker_parts
 
-RECORD, DROPS = "_build.json", "_drops.parquet"
+
+def record_file(profile: str) -> str:
+    return f"_build.{profile}.json"
+
+
+def drops_file(profile: str) -> str:
+    return f"_drops.{profile}.parquet"
+
+
 NOT_ATTEMPTED = "not attempted"
 
 
@@ -133,9 +146,10 @@ def main() -> None:
     cf = CloudFiles(cloudpath)
     buf = io.BytesIO()
     drops.to_parquet(buf, index=False)
-    cf.put(DROPS, buf.getvalue())
-    cf.put_json(RECORD, record)
-    print(f"wrote {RECORD} and {DROPS} ({len(drops)} rows) to {cloudpath}")
+    record_name, drops_name = record_file(args.profile), drops_file(args.profile)
+    cf.put(drops_name, buf.getvalue())
+    cf.put_json(record_name, record)
+    print(f"wrote {record_name} and {drops_name} ({len(drops)} rows) to {cloudpath}")
 
 
 if __name__ == "__main__":
