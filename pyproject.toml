@@ -20,6 +20,8 @@ dependencies = [
     "cloud-volume>=12.13.3",
     "xgboost>=3.2.0",
     "scikit-learn>=1.9.0",
+    "polars>=2.1",
+    "deltalake>=1.6",
 ]
 authors = [
     { name = "Casey Schneider-Mizell", email = "caseys@alleninstitute.org" },
@@ -109,8 +111,17 @@ help = "Report processed (done) vs outstanding tasks for a profile (e.g. -e v1dd
 
 [tool.poe.tasks.sideload]
 cmd = "uv run --env-file config/common.env --env-file config/${env}/task.env --frozen sideload.py ${env}"
-help = "Build cells locally (no skeleton service) and upload them: poe sideload -e <profile> -- <root_id> ... [--dry-run]"
+help = "Build cells locally (no skeleton service), soma anchored on the profile's soma_points, and upload them: poe sideload -e <profile> -- <root_id> ... [--ids-file F] [-j N] [--replace] [--dry-run]"
     [[tool.poe.tasks.sideload.args]]
+    name = "env"
+    required = true
+    help = "Config profile under config/ (e.g. v1dd, microns)"
+    options = ['-e', '--env']
+
+[tool.poe.tasks.patch_tags]
+cmd = "uv run --env-file config/common.env --env-file config/${env}/task.env --frozen patch_tags.py ${env}"
+help = "Replace synapse tags in uploaded cells with labels from a synapse-label Delta table (inputs of all roots, outputs of --pre-syn-ids-file roots): poe patch_tags -e <profile> -- --delta URI [--pre-syn-ids-file F] [--ids-file F] [-j N] [--limit N] [--dry-run]"
+    [[tool.poe.tasks.patch_tags.args]]
     name = "env"
     required = true
     help = "Config profile under config/ (e.g. v1dd, microns)"

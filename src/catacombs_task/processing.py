@@ -245,7 +245,9 @@ def assign_compartments(cell: ossify.Cell, compartment_model: str) -> ossify.Cel
     return cell
 
 
-def upload_cell(filename: str, cell: ossify.Cell, cloudpath: str) -> None:
+def upload_cell(
+    filename: str, cell: ossify.Cell, cloudpath: str, overwrite: bool = False
+) -> None:
     """Serialize ``cell`` to the ossify ``.osy`` format and upload it.
 
     ``save_cell`` writes an uncompressed tar of feather/npz/json parts. We write
@@ -253,4 +255,4 @@ def upload_cell(filename: str, cell: ossify.Cell, cloudpath: str) -> None:
     handle so uploads share the same credentials and path as the idempotency
     check and error sidecars in ``task.py``.
     """
-    ossify.save_cell(cell, f"{cloudpath}/{filename}")
+    ossify.save_cell(cell, f"{cloudpath}/{filename}", allow_overwrite=overwrite)
